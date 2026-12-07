@@ -58,10 +58,14 @@ int HKDF(unsigned char* output, size_t outSize, const evp_md_st* algorithm,
         return ret;
     }
 
-    ret = EVP_PKEY_CTX_set1_hkdf_salt(kctx, inSalt, inSaltSize);
-    if (ret <= 0) {
-        EVP_PKEY_CTX_free(kctx);
-        return ret;
+    // OpenSSL 3 rejects a null salt; an unset salt is the RFC 5869 default of HashLen zero bytes,
+    // which is what an empty salt means.
+    if (inSaltSize) {
+        ret = EVP_PKEY_CTX_set1_hkdf_salt(kctx, inSalt, inSaltSize);
+        if (ret <= 0) {
+            EVP_PKEY_CTX_free(kctx);
+            return ret;
+        }
     }
 
     ret = EVP_PKEY_CTX_set1_hkdf_key(kctx, inKey, inKeySize);
