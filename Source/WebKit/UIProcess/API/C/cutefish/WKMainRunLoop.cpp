@@ -20,6 +20,12 @@ static UnixFileDescriptor& epollDescriptor()
     return descriptor;
 }
 
+static UnixFileDescriptor& pollSetDescriptor()
+{
+    static NeverDestroyed<UnixFileDescriptor> descriptor;
+    return descriptor;
+}
+
 static Vector<GPollFD>& watchedDescriptors()
 {
     static NeverDestroyed<Vector<GPollFD>> descriptors;
@@ -38,6 +44,24 @@ static uint32_t epollEvents(gushort events)
     return result;
 }
 
+// Fills a new set and puts it into the descriptor the embedder holds, which
+// stays the same. Closing the old set takes it out of there.
+static void replacePollSet(const Vector<GPollFD>& descriptors)
+{
+    UnixFileDescriptor pollSet { epoll_create1(EPOLL_CLOEXEC), UnixFileDescriptor::Adopt };
+    for (auto& descriptor : descriptors) {
+        epoll_event event { };
+        event.events = epollEvents(descriptor.events);
+        event.data.fd = descriptor.fd;
+        epoll_ctl(pollSet.value(), EPOLL_CTL_ADD, descriptor.fd, &event);
+    }
+
+    epoll_event event { };
+    event.events = EPOLLIN;
+    epoll_ctl(epollDescriptor().value(), EPOLL_CTL_ADD, pollSet.value(), &event);
+    pollSetDescriptor() = WTF::move(pollSet);
+}
+
 // Puts the descriptors the default context polls next into the epoll set and
 // returns its timeout in milliseconds.
 static int watchNextIteration()
@@ -53,23 +77,30 @@ static int watchNextIteration()
         descriptors.grow(count);
     descriptors.shrink(count);
 
-    int epoll = epollDescriptor().value();
+    // A closed descriptor whose file is still open through a duplicate stays in
+    // the epoll set and can no longer be removed, so the set is replaced.
+    bool hasStaleEntry = false;
+    int epoll = pollSetDescriptor().value();
     for (auto& watched : watchedDescriptors()) {
         bool stillPolled = descriptors.containsIf([&](auto& descriptor) {
             return descriptor.fd == watched.fd;
         });
-        if (!stillPolled)
-            epoll_ctl(epoll, EPOLL_CTL_DEL, watched.fd, nullptr);
+        if (!stillPolled && epoll_ctl(epoll, EPOLL_CTL_DEL, watched.fd, nullptr) == -1)
+            hasStaleEntry = true;
     }
-    // A closed descriptor leaves the epoll set by itself and its number may come
-    // back for another file, so each one is modified, or added when missing.
     for (auto& descriptor : descriptors) {
         epoll_event event { };
         event.events = epollEvents(descriptor.events);
         event.data.fd = descriptor.fd;
-        if (epoll_ctl(epoll, EPOLL_CTL_MOD, descriptor.fd, &event) == -1 && errno == ENOENT)
+        if (epoll_ctl(epoll, EPOLL_CTL_MOD, descriptor.fd, &event) == -1 && errno == ENOENT) {
             epoll_ctl(epoll, EPOLL_CTL_ADD, descriptor.fd, &event);
+            hasStaleEntry |= watchedDescriptors().containsIf([&](auto& watched) {
+                return watched.fd == descriptor.fd;
+            });
+        }
     }
+    if (hasStaleEntry)
+        replacePollSet(descriptors);
     watchedDescriptors() = WTF::move(descriptors);
 
     return timeout;
@@ -80,6 +111,7 @@ int WKMainRunLoopGetDescriptor()
     RELEASE_ASSERT(RunLoop::isMain());
     if (!epollDescriptor()) {
         epollDescriptor() = UnixFileDescriptor { epoll_create1(EPOLL_CLOEXEC), UnixFileDescriptor::Adopt };
+        replacePollSet({ });
         // GLib wakes a context for sources attached from other threads only
         // when a thread owns it.
         g_main_context_acquire(g_main_context_default());
