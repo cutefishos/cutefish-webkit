@@ -78,7 +78,7 @@ FileTimes fileTimes(const String& path)
         return { };
     return { WallTime::fromRawSeconds(g_ascii_strtoull(birthtimeString, nullptr, 10)),
         WallTime::fromRawSeconds(g_file_info_get_attribute_uint64(fileInfo.get(), "time::modified")) };
-#elif OS(WINDOWS)
+#else
     auto createTime = FileSystem::fileCreationTime(path);
     auto modifyTime = FileSystem::fileModificationTime(path);
     return { valueOrDefault(createTime), valueOrDefault(modifyTime) };
