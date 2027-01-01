@@ -28,18 +28,18 @@
 
 #if USE(CURL)
 
-#include "NotImplemented.h"
+#include "NetworkStorageSession.h"
 
 namespace WebCore {
 
-void startObservingCookieChanges(NetworkStorageSession&, Function<void()>&&)
+void startObservingCookieChanges(NetworkStorageSession& storageSession, Function<void()>&& callback)
 {
-    notImplemented();
+    storageSession.setCookieObserverHandler(WTF::move(callback));
 }
 
-void stopObservingCookieChanges(NetworkStorageSession&)
+void stopObservingCookieChanges(NetworkStorageSession& storageSession)
 {
-    notImplemented();
+    storageSession.setCookieObserverHandler(nullptr);
 }
 
 }

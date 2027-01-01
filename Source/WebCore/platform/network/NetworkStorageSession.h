@@ -191,6 +191,7 @@ public:
     WEBCORE_EXPORT void setCookieDatabase(UniqueRef<CookieJarDB>&&);
     WEBCORE_EXPORT void setCookiesFromHTTPResponse(const URL& firstParty, const URL&, const String&) const;
     WEBCORE_EXPORT void setCookieAcceptPolicy(CookieAcceptPolicy) const;
+    void setCookieObserverHandler(Function<void()>&&);
     WEBCORE_EXPORT void setProxySettings(const CurlProxySettings&);
 
     WEBCORE_EXPORT void clearAlternativeServices();
@@ -346,7 +347,10 @@ private:
     GRefPtr<SoupCookieJar> m_cookieStorage;
     Function<void ()> m_cookieObserverHandler;
 #elif USE(CURL)
+    void notifyCookiesChanged() const;
+
     mutable UniqueRef<CookieJarDB> m_cookieDatabase;
+    Function<void()> m_cookieObserverHandler;
 #else
     RefPtr<NetworkingContext> m_context;
 #endif

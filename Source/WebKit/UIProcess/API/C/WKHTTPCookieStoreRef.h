@@ -72,6 +72,12 @@ typedef void (*WKHTTPCookieStoreChangeFunction)(void*);
 WK_EXPORT void WKHTTPCookieStoreSetCookie(WKHTTPCookieStoreRef cookieStore, const WKHTTPCookie* cookie, void* context, WKHTTPCookieStoreChangeFunction callback);
 WK_EXPORT void WKHTTPCookieStoreDeleteCookie(WKHTTPCookieStoreRef cookieStore, const WKHTTPCookie* cookie, void* context, WKHTTPCookieStoreChangeFunction callback);
 
+// Calls back on the main thread after any change to the store's cookies,
+// whoever made it, until the observer is removed. Removing it frees it.
+typedef struct WKHTTPCookieStoreObserver* WKHTTPCookieStoreObserverRef;
+WK_EXPORT WKHTTPCookieStoreObserverRef WKHTTPCookieStoreAddObserver(WKHTTPCookieStoreRef cookieStore, void* context, WKHTTPCookieStoreChangeFunction callback);
+WK_EXPORT void WKHTTPCookieStoreRemoveObserver(WKHTTPCookieStoreRef cookieStore, WKHTTPCookieStoreObserverRef observer);
+
 #ifdef __cplusplus
 }
 #endif

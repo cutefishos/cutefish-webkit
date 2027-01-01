@@ -29,6 +29,7 @@
 #include "APIHTTPCookieStore.h"
 #include "WKAPICast.h"
 #include <WebCore/Cookie.h>
+#include <wtf/TZoneMallocInlines.h>
 #include <wtf/text/CString.h>
 
 WKTypeID WKHTTPCookieStoreGetTypeID()
@@ -133,4 +134,38 @@ void WKHTTPCookieStoreDeleteCookie(WKHTTPCookieStoreRef cookieStore, const WKHTT
         if (callback)
             callback(context);
     });
+}
+
+struct WKHTTPCookieStoreObserver final : public API::HTTPCookieStoreObserver {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(WKHTTPCookieStoreObserver);
+public:
+    WKHTTPCookieStoreObserver(void* context, WKHTTPCookieStoreChangeFunction callback)
+        : context(context)
+        , callback(callback)
+    {
+    }
+
+    void cookiesDidChange(API::HTTPCookieStore&) final
+    {
+        if (callback)
+            callback(context);
+    }
+
+    void* context;
+    WKHTTPCookieStoreChangeFunction callback;
+};
+
+WKHTTPCookieStoreObserverRef WKHTTPCookieStoreAddObserver(WKHTTPCookieStoreRef cookieStore, void* context, WKHTTPCookieStoreChangeFunction callback)
+{
+    Ref observer = adoptRef(*new WKHTTPCookieStoreObserver(context, callback));
+    protect(WebKit::toImpl(cookieStore))->registerObserver(observer.get());
+    return &observer.leakRef();
+}
+
+void WKHTTPCookieStoreRemoveObserver(WKHTTPCookieStoreRef cookieStore, WKHTTPCookieStoreObserverRef observer)
+{
+    Ref removed = adoptRef(*observer);
+    // A notification under way may still reach it.
+    removed->callback = nullptr;
+    protect(WebKit::toImpl(cookieStore))->unregisterObserver(removed.get());
 }

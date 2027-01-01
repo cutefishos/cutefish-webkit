@@ -114,10 +114,22 @@ CookieJarDB& NetworkStorageSession::cookieDatabase() const
     return m_cookieDatabase;
 }
 
+void NetworkStorageSession::setCookieObserverHandler(Function<void()>&& handler)
+{
+    m_cookieObserverHandler = WTF::move(handler);
+}
+
+void NetworkStorageSession::notifyCookiesChanged() const
+{
+    if (m_cookieObserverHandler)
+        m_cookieObserverHandler();
+}
+
 void NetworkStorageSession::setCookiesFromDOM(const URL& firstParty, const SameSiteInfo&, const URL& url, std::optional<FrameIdentifier>, std::optional<PageIdentifier> pageID, ApplyTrackingPrevention, RequiresScriptTrackingPrivacy requiresScriptTrackingPrivacy, const String& value, ShouldRelaxThirdPartyCookieBlocking, IsKnownCrossSiteTracker) const
 {
     auto cappedLifetime = clientSideCookieCap(RegistrableDomain { firstParty }, requiresScriptTrackingPrivacy, pageID);
-    cookieDatabase().setCookie(firstParty, url, value, CookieJarDB::Source::Script, cappedLifetime);
+    if (cookieDatabase().setCookie(firstParty, url, value, CookieJarDB::Source::Script, cappedLifetime))
+        notifyCookiesChanged();
 }
 
 bool NetworkStorageSession::setCookieFromDOM(const URL&, const SameSiteInfo&, const URL&, std::optional<FrameIdentifier>, std::optional<PageIdentifier>, ApplyTrackingPrevention, RequiresScriptTrackingPrivacy, const Cookie&, ShouldRelaxThirdPartyCookieBlocking, IsKnownCrossSiteTracker) const
@@ -128,7 +140,8 @@ bool NetworkStorageSession::setCookieFromDOM(const URL&, const SameSiteInfo&, co
 
 void NetworkStorageSession::setCookiesFromHTTPResponse(const URL& firstParty, const URL& url, const String& value) const
 {
-    cookieDatabase().setCookie(firstParty, url, value, CookieJarDB::Source::Network);
+    if (cookieDatabase().setCookie(firstParty, url, value, CookieJarDB::Source::Network))
+        notifyCookiesChanged();
 }
 
 void NetworkStorageSession::setCookieAcceptPolicy(CookieAcceptPolicy policy) const
@@ -166,13 +179,17 @@ std::optional<Vector<Cookie>> NetworkStorageSession::cookiesForDOMAsVector(const
 
 void NetworkStorageSession::setCookies(const Vector<Cookie>& cookies, const URL&, const URL& /* mainDocumentURL */)
 {
+    bool changed = false;
     for (const auto& cookie : cookies)
-        cookieDatabase().setCookie(cookie);
+        changed |= cookieDatabase().setCookie(cookie);
+    if (changed)
+        notifyCookiesChanged();
 }
 
 void NetworkStorageSession::setCookie(const Cookie& cookie)
 {
-    cookieDatabase().setCookie(cookie);
+    if (cookieDatabase().setCookie(cookie))
+        notifyCookiesChanged();
 }
 
 void NetworkStorageSession::setCookie(const Cookie& cookie, const URL&, const URL&)
@@ -183,19 +200,22 @@ void NetworkStorageSession::setCookie(const Cookie& cookie, const URL&, const UR
 void NetworkStorageSession::deleteCookie(const Cookie& cookie, CompletionHandler<void()>&& completionHandler)
 {
     String url = makeString(cookie.secure ? "https"_s : "http"_s, "://"_s, cookie.domain, cookie.path);
-    cookieDatabase().deleteCookie(url, cookie.name);
+    if (cookieDatabase().deleteCookie(url, cookie.name))
+        notifyCookiesChanged();
     completionHandler();
 }
 
 void NetworkStorageSession::deleteCookie(const URL&, const URL& url, const String& name, CompletionHandler<void()>&& completionHandler) const
 {
-    cookieDatabase().deleteCookie(url.string(), name);
+    if (cookieDatabase().deleteCookie(url.string(), name))
+        notifyCookiesChanged();
     completionHandler();
 }
 
 void NetworkStorageSession::deleteAllCookies(CompletionHandler<void()>&& completionHandler)
 {
-    cookieDatabase().deleteAllCookies();
+    if (cookieDatabase().deleteAllCookies())
+        notifyCookiesChanged();
     completionHandler();
 }
 
@@ -207,8 +227,11 @@ void NetworkStorageSession::deleteAllCookiesModifiedSince(WallTime, CompletionHa
 
 void NetworkStorageSession::deleteCookiesForHostnames(std::span<const String> cookieHostNames, IncludeHttpOnlyCookies includeHttpOnlyCookies, ScriptWrittenCookiesOnly, CompletionHandler<void()>&& completionHandler)
 {
+    bool changed = false;
     for (auto hostname : cookieHostNames)
-        cookieDatabase().deleteCookiesForHostname(hostname, includeHttpOnlyCookies);
+        changed |= cookieDatabase().deleteCookiesForHostname(hostname, includeHttpOnlyCookies);
+    if (changed)
+        notifyCookiesChanged();
     completionHandler();
 }
 

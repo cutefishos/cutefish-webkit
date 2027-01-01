@@ -344,6 +344,8 @@ NetworkProcessProxy& WebsiteDataStore::networkProcess()
         m_networkProcess = networkProcess.copyRef();
         networkProcess->addSession(*this, NetworkProcessProxy::SendParametersToNetworkProcess::Yes);
         propagateSettingUpdates();
+        if (RefPtr cookieStore = m_cookieStore)
+            cookieStore->didAttachToNetworkProcess(networkProcess);
     }
 
     return *m_networkProcess;

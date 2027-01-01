@@ -83,6 +83,7 @@ public:
     void unregisterObserver(HTTPCookieStoreObserver&);
 
     void cookiesDidChange();
+    void didAttachToNetworkProcess(WebKit::NetworkProcessProxy&);
 
     void filterAppBoundCookies(Vector<WebCore::Cookie>&&, CompletionHandler<void(Vector<WebCore::Cookie>&&)>&&);
 

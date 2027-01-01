@@ -241,6 +241,14 @@ void HTTPCookieStore::cookiesDidChange()
         observer->cookiesDidChange(*this);
 }
 
+// A network process that takes the place of one that went has to be told to
+// observe again.
+void HTTPCookieStore::didAttachToNetworkProcess(WebKit::NetworkProcessProxy& networkProcess)
+{
+    if (!m_observers.isEmptyIgnoringNullReferences())
+        networkProcess.send(Messages::WebCookieManager::StartObservingCookieChanges(m_sessionID), 0);
+}
+
 WebKit::NetworkProcessProxy* HTTPCookieStore::networkProcessIfExists()
 {
     if (auto* dataStore = m_owningDataStore.get())
